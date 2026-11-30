@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#17161b" />
-    <title>Collector's Companion (Gemini AI Edition)</title>
+    <title>Collector's Companion</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <style>
@@ -257,6 +257,13 @@
         return String(value || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[c]);
       }
 
+      function getConfidenceColor(confidence) {
+        const score = Number(confidence);
+        if (score <= 45) return "#A73D28";
+        if (score <= 70) return "#A79F29";
+        return "#5EA729";
+      }
+
       function coverHtml(game, cls) {
         if (game.coverImage) {
           return `<img src="${escapeHtml(game.coverImage)}" alt="${escapeHtml(game.title)}" class="${cls}">`;
@@ -370,10 +377,10 @@
         return `
           <div style="text-align:center; padding: 20px 0;">
             <img src="/logo.png" alt="Collector's Companion" style="max-height: 60px; object-fit: contain; margin-bottom: 8px;">
-            <p style="font-size:14px; color:#aaa6b4; margin-top: 4px;">Powered by Gemini 2.5 Flash AI</p>
+            <p style="font-size:14px; color:#aaa6b4; margin-top: 4px;">The AI-assisted Game Collection Site</p>
           </div>
           <section>
-            <p>Scan game cover art with Gemini Vision AI, get AI recommendations, and track your library.</p>
+            <p>The AI-assisted site that makes it easier than ever to virtually collect, discover, and analyze your games!</p>
           </section>
           <div class="action-row" style="padding-bottom: 12px;">
             <button class="primary green" data-page="scan">Start Scanning Games</button>
@@ -392,9 +399,12 @@
             const scanGameInCol = inCollection(scanGame.title);
             const scanGameOnWish = onWishlist(scanGame.title);
             const cleanedYear = (scanGame.releaseDate || scanGame.year || "").replace(/["']/g, "");
+            const conf = scanGame.confidence ?? 95;
+            const confColor = getConfidenceColor(conf);
+
             return `
-              <div class="scan-result success" ${idx > 0 ? 'style="margin-top: 14px;"' : ''}>
-                <span>Successful AI Match · ${scanGame.confidence || 95}% confidence</span>
+              <div class="scan-result success" style="border-color: ${confColor}; ${idx > 0 ? 'margin-top: 14px;' : ''}">
+                <span style="color: ${confColor};">Successful AI Match · ${conf}% confidence</span>
                 <div class="scan-result-inner">
                   ${coverHtml(scanGame, "scan-result-cover")}
                   <div class="scan-result-info">
@@ -442,7 +452,7 @@
             <div class="scan-result failed">
               <span>Scan Failed</span>
               <h2>Something went wrong</h2>
-              <p>${escapeHtml(state.scanErrorMessage || "Failed to communicate with Gemini AI.")}</p>
+              <p>${escapeHtml(state.scanErrorMessage || "Failed to communicate with AI.")}</p>
             </div>`;
         }
 
@@ -450,9 +460,9 @@
 
         return `
           <section class="tool-page">
-            <p class="eyebrow">GEMINI VISION AI SCANNER</p>
+            <p class="eyebrow">GAME SCANNER</p>
             <h1>Scan a game</h1>
-            <p>Upload a photo of a game box art case. Gemini Vision AI will analyze it.</p>
+            <p>Upload a clear photo of a game case. We'll identify it and add it to your collection.</p>
             <label class="upload-box ${state.scanPreview ? "has-preview" : ""}">
               ${state.scanPreview ? `<img src="${escapeHtml(state.scanPreview)}" alt="Selected game">` : '<span class="upload-mark">+</span>'}
               <strong>${state.scanPreview ? "Choose another photo" : "Choose a game photo"}</strong>
@@ -465,7 +475,7 @@
               </div>` : ""}
             ${state.scanning ? `
               <div class="scan-processing">
-                <div class="processing-label"><span>Analyzing image with Gemini AI...</span></div>
+                <div class="processing-label"><span>Scanning Game Image...</span></div>
                 <div class="progress-track"><div class="progress-fill" style="width:100%"></div></div>
               </div>` : ""}
             ${resultSection}
@@ -652,16 +662,18 @@
                 const saved = state.loggedIn && onWishlist(game.title);
                 const searchQuery = encodeURIComponent(`${game.title} ${game.system} video game`);
                 const verifyUrl = `https://www.google.com/search?q=${searchQuery}`;
+                const confColor = getConfidenceColor(game.confidence);
+
                 return `
-                  <article class="game-card recommendation-card success" style="border-color: #5EA729;">
+                  <article class="game-card recommendation-card success" style="border-color: ${confColor};">
                     ${coverHtml(game, "rec-thumb")}
                     <div class="rec-info">
-                      <span class="game-confidence">Match Confidence · ${game.confidence}%</span>
+                      <span class="game-confidence" style="color: ${confColor};">Match Confidence · ${game.confidence}%</span>
                       <strong>${escapeHtml(game.title)}</strong>
                       <small>${escapeHtml(game.system)}</small>
                       <p>${escapeHtml(game.reason)}</p>
                       <div style="margin-top: 8px; font-size: 12px;">
-                        <a href="${verifyUrl}" target="_blank" style="color: #aaa6b4; text-decoration: none; font-weight: 700;">
+                        <a href="${verifyUrl}" target="_blank" style="color: ${confColor}; text-decoration: none; font-weight: 700;">
                           Verify Game Online &nearr;
                         </a>
                       </div>
@@ -683,21 +695,29 @@
             </div>`;
         }
 
+        const hasLoadedResults = !state.recommendationScanning && !state.recommendationError && state.submitted && state.recommendationResult.length > 0;
+        const currentPrompt = state.instructions.trim();
+        const isPromptUnchanged = hasLoadedResults && currentPrompt === state.submitted;
+        const submitButtonLabel = isPromptUnchanged ? "Retry Recommendations Prompt" : "Get Recommendations";
+
         return `
           <section class="tool-page">
-            <p class="eyebrow">GEMINI AI RECOMMENDATIONS</p>
+            <p class="eyebrow">FIND YOUR NEXT GAME</p>
             <h1>Recommendations</h1>
-            <p>Tell Gemini what games you love, platforms you own, or specific themes you want.</p>
+            <p>Tell us what you enjoy, which systems you own, or what kind of game you're looking for.</p>
             <form id="recommendation-form">
               <label for="instructions">Your prompt</label>
               <textarea id="instructions" maxlength="500" placeholder="e.g. Tactical RPGs for Nintendo Switch or retro 90s platformers">${escapeHtml(state.instructions)}</textarea>
               <div class="form-meta">
-                <button class="primary olive" type="submit" ${state.recommendationScanning ? "disabled" : ""}>Get Recommendations</button>
+                ${state.recommendationScanning
+                  ? ""
+                  : `<button id="recommend-submit-btn" class="primary olive" type="submit">${submitButtonLabel}</button>`}
               </div>
             </form>
             ${state.recommendationScanning ? `
               <div class="scan-processing">
-                <div class="processing-label"><span>Asking Gemini AI for recommendations...</span></div>
+                <div class="processing-label"><span>Analyzing prompt for recommendations...</span></div>
+                <div class="progress-track"><div class="progress-fill" style="width:100%"></div></div>
               </div>` : ""}
             ${results}
           </section>`;
@@ -1011,6 +1031,19 @@
         document.querySelector("#btn-upload-new")?.addEventListener("click", () => {
           document.querySelector("#game-photo")?.click();
         });
+
+        const instructionsInput = document.querySelector("#instructions");
+        if (instructionsInput) {
+          instructionsInput.addEventListener("input", (e) => {
+            state.instructions = e.target.value;
+            const submitBtn = document.querySelector("#recommend-submit-btn");
+            if (submitBtn) {
+              const hasLoadedResults = !state.recommendationScanning && !state.recommendationError && state.submitted && state.recommendationResult.length > 0;
+              const shouldRetry = hasLoadedResults && state.instructions.trim() === state.submitted;
+              submitBtn.textContent = shouldRetry ? "Retry Recommendations Prompt" : "Get Recommendations";
+            }
+          });
+        }
 
         document.querySelector("#recommendation-form")?.addEventListener("submit", async (e) => {
           e.preventDefault();
